@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.idea/
+.DS_Store
+bot_log.txt
+settings.json
+.installed
+dist/
+build/
+*.spec
+*.egg-info/

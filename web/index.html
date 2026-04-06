@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Base Follow Bot</title>
+    <style>
+        @font-face {
+            font-family: 'Mono';
+            src: local('SF Mono'), local('Menlo'), local('Monaco'), local('Consolas');
+        }
+
+        :root {
+            --bg: #08080c;
+            --surface: rgba(255,255,255,0.03);
+            --surface-border: rgba(255,255,255,0.06);
+            --surface-hover: rgba(255,255,255,0.05);
+            --text: #e8e8ec;
+            --text-secondary: #6e6e7a;
+            --text-tertiary: #3e3e4a;
+            --accent: #00e5a0;
+            --accent-dim: rgba(0,229,160,0.12);
+            --accent-glow: rgba(0,229,160,0.25);
+            --red: #ff4d6a;
+            --red-dim: rgba(255,77,106,0.12);
+            --blue: #4d8eff;
+            --blue-dim: rgba(77,142,255,0.12);
+            --orange: #ffb74d;
+            --orange-dim: rgba(255,183,77,0.12);
+            --radius: 14px;
+            --radius-sm: 10px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ── Animated background mesh ── */
+        body::before {
+            content: '';
+            position: fixed;
+            top: -50%; left: -50%;
+            width: 200%; height: 200%;
+            background:
+                radial-gradient(ellipse at 20% 20%, rgba(0,229,160,0.04) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(77,142,255,0.03) 0%, transparent 50%);
+            animation: meshDrift 20s ease-in-out infinite alternate;
+            pointer-events: none;
+            z-index: 0;
+        }
+        @keyframes meshDrift {
+            0% { transform: translate(0,0) rotate(0deg); }
+            100% { transform: translate(-3%,-3%) rotate(2deg); }
+        }
+
+        .app {
+            position: relative;
+            z-index: 1;
+            max-width: 520px;
+            margin: 0 auto;
+            padding: 24px 20px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* ── Header ── */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 2px;
+            margin-bottom: 6px;
+        }
+        .header-left {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+        }
+        .logo {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            color: var(--text);
+        }
+        .logo span {
+            color: var(--accent);
+        }
+        .version-badge {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: var(--text-secondary);
+            background: var(--surface);
+            border: 1px solid var(--surface-border);
+            padding: 3px 8px;
+            border-radius: 6px;
+            text-transform: uppercase;
+        }
+        .header-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        /* ── Glass Card ── */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--surface-border);
+            border-radius: var(--radius);
+            padding: 18px;
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            transition: border-color 0.3s ease;
+        }
+        .card:hover {
+            border-color: rgba(255,255,255,0.1);
+        }
+        .card-label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: var(--text-tertiary);
+            margin-bottom: 14px;
+        }
+
+        /* ── Telemetry / Status ── */
+        .telemetry {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .tele-item {
+            background: rgba(255,255,255,0.02);
+            border: 1px solid var(--surface-border);
+            border-radius: var(--radius-sm);
+            padding: 14px 16px;
+            transition: all 0.25s ease;
+        }
+        .tele-item:hover {
+            background: rgba(255,255,255,0.04);
+        }
+        .tele-label {
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .tele-value {
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+        .tele-value.green { color: var(--accent); }
+        .tele-value.red { color: var(--red); }
+        .tele-value.dim { color: var(--text-secondary); }
+        .tele-value.blue { color: var(--blue); }
+        .tele-value.orange { color: var(--orange); }
+
+        /* Status dot */
+        .indicator {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+        .indicator.green {
+            background: var(--accent);
+            box-shadow: 0 0 8px var(--accent-glow);
+        }
+        .indicator.red {
+            background: var(--red);
+            box-shadow: 0 0 8px rgba(255,77,106,0.3);
+        }
+        .indicator.orange {
+            background: var(--orange);
+            box-shadow: 0 0 8px rgba(255,183,77,0.3);
+        }
+        .indicator.blue {
+            background: var(--blue);
+            box-shadow: 0 0 8px rgba(77,142,255,0.3);
+        }
+        .indicator.off {
+            background: var(--text-tertiary);
+        }
+
+        @keyframes indicatorPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.85); }
+        }
+        .indicator.pulsing {
+            animation: indicatorPulse 2s ease-in-out infinite;
+        }
+
+        /* ── Progress ── */
+        .progress-section {
+            margin-top: 2px;
+        }
+        .progress-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 10px;
+        }
+        .progress-count {
+            font-family: 'Mono', monospace;
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: -1px;
+            color: var(--text);
+            line-height: 1;
+        }
+        .progress-count span {
+            color: var(--text-tertiary);
+            font-size: 20px;
+            font-weight: 500;
+        }
+        .progress-pct {
+            font-family: 'Mono', monospace;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        .progress-track {
+            height: 6px;
+            background: rgba(255,255,255,0.06);
+            border-radius: 3px;
+            overflow: hidden;
+            position: relative;
+        }
+        .progress-fill {
+            height: 100%;
+            border-radius: 3px;
+            background: linear-gradient(90deg, var(--accent), #00c9ff);
+            width: 0%;
+            transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+        }
+        .progress-fill::after {
+            content: '';
+            position: absolute;
+            right: 0;
+            top: -1px;
+            width: 20px;
+            height: 8px;
+            background: white;
+            border-radius: 4px;
+            opacity: 0;
+            filter: blur(4px);
+            transition: opacity 0.3s;
+        }
+        .progress-fill.active::after { opacity: 0.6; }
+
+        /* ── Settings ── */
+        .settings-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .setting-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .setting-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        .setting-input {
+            width: 72px;
+            padding: 8px 10px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid var(--surface-border);
+            border-radius: 8px;
+            color: var(--text);
+            font-family: 'Mono', monospace;
+            font-size: 13px;
+            text-align: center;
+            outline: none;
+            transition: all 0.2s ease;
+            -moz-appearance: textfield;
+        }
+        .setting-input::-webkit-inner-spin-button,
+        .setting-input::-webkit-outer-spin-button { -webkit-appearance: none; }
+        .setting-input:focus {
+            border-color: rgba(0,229,160,0.4);
+            background: rgba(0,229,160,0.04);
+        }
+
+        /* Custom range slider */
+        .quota-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .quota-slider {
+            flex: 1;
+            -webkit-appearance: none;
+            appearance: none;
+            height: 4px;
+            background: rgba(255,255,255,0.08);
+            border-radius: 2px;
+            outline: none;
+        }
+        .quota-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            box-shadow: 0 0 10px var(--accent-glow), 0 2px 8px rgba(0,0,0,0.3);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .quota-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            box-shadow: 0 0 16px var(--accent-glow), 0 2px 12px rgba(0,0,0,0.4);
+        }
+        .quota-slider::-webkit-slider-thumb:active {
+            transform: scale(0.95);
+        }
+        .quota-val {
+            font-family: 'Mono', monospace;
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--accent);
+            min-width: 38px;
+            text-align: right;
+        }
+
+        /* ── Buttons ── */
+        .actions {
+            display: flex;
+            gap: 8px;
+        }
+        .btn {
+            flex: 1;
+            padding: 13px 16px;
+            border: none;
+            border-radius: var(--radius-sm);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+            overflow: hidden;
+            letter-spacing: 0.1px;
+        }
+        .btn::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .btn:active:not(:disabled) { transform: scale(0.97); }
+        .btn:disabled {
+            opacity: 0.25;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-start {
+            background: var(--accent);
+            color: #08080c;
+        }
+        .btn-start:hover:not(:disabled) {
+            box-shadow: 0 0 20px var(--accent-glow), 0 4px 12px rgba(0,0,0,0.3);
+            transform: translateY(-1px);
+        }
+
+        .btn-stop {
+            background: var(--red-dim);
+            color: var(--red);
+            border: 1px solid rgba(255,77,106,0.15);
+        }
+        .btn-stop:hover:not(:disabled) {
+            background: rgba(255,77,106,0.2);
+            box-shadow: 0 0 16px rgba(255,77,106,0.15);
+            transform: translateY(-1px);
+        }
+
+        .btn-test {
+            background: var(--blue-dim);
+            color: var(--blue);
+            border: 1px solid rgba(77,142,255,0.15);
+        }
+        .btn-test:hover:not(:disabled) {
+            background: rgba(77,142,255,0.2);
+            box-shadow: 0 0 16px rgba(77,142,255,0.15);
+            transform: translateY(-1px);
+        }
+
+        /* ── Terminal Log ── */
+        .log-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .log-dots {
+            display: flex;
+            gap: 6px;
+        }
+        .log-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+        .log-dot.r { background: #ff5f57; }
+        .log-dot.y { background: #febc2e; }
+        .log-dot.g { background: #28c840; }
+
+        .clear-btn {
+            background: transparent;
+            border: 1px solid var(--surface-border);
+            color: var(--text-secondary);
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .clear-btn:hover {
+            background: var(--surface-hover);
+            border-color: rgba(255,255,255,0.12);
+            color: var(--text);
+        }
+
+        .log-box {
+            background: rgba(0,0,0,0.4);
+            border: 1px solid var(--surface-border);
+            border-radius: var(--radius-sm);
+            padding: 14px;
+            height: 180px;
+            overflow-y: auto;
+            font-family: 'Mono', monospace;
+            font-size: 11.5px;
+            line-height: 1.7;
+            color: #7a7a8e;
+        }
+        .log-box::-webkit-scrollbar { width: 4px; }
+        .log-box::-webkit-scrollbar-track { background: transparent; }
+        .log-box::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.08);
+            border-radius: 2px;
+        }
+        .log-line { margin-bottom: 1px; }
+        .log-line.success { color: var(--accent); }
+        .log-line.error { color: var(--red); }
+        .log-line.info { color: var(--blue); }
+
+        /* ── Footer ── */
+        .footer {
+            text-align: center;
+            padding: 6px 0 4px;
+            font-size: 11px;
+            color: var(--text-tertiary);
+        }
+        .footer kbd {
+            font-family: 'Mono', monospace;
+            font-size: 10px;
+            background: var(--surface);
+            border: 1px solid var(--surface-border);
+            padding: 2px 7px;
+            border-radius: 4px;
+            color: var(--text-secondary);
+        }
+
+        /* ── Load-in animation ── */
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .card, .actions, .footer {
+            animation: fadeUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+        }
+        .card:nth-child(2) { animation-delay: 0.05s; }
+        .card:nth-child(3) { animation-delay: 0.1s; }
+        .card:nth-child(4) { animation-delay: 0.15s; }
+        .actions { animation-delay: 0.2s; }
+        .footer { animation-delay: 0.25s; }
+    </style>
+</head>
+<body>
+    <div class="app">
+
+        <!-- Header -->
+        <div class="header">
+            <div class="header-left">
+                <div class="logo">base<span>.</span>follow</div>
+                <div class="version-badge">v1.0</div>
+            </div>
+            <div class="header-status">
+                <span id="conn-dot" class="indicator orange"></span>
+                <span id="conn-text" style="font-size:12px">Baglaniyor</span>
+            </div>
+        </div>
+
+        <!-- Telemetry -->
+        <div class="card">
+            <div class="telemetry">
+                <div class="tele-item">
+                    <div class="tele-label">
+                        <span id="status-dot" class="indicator off"></span>
+                        Bot Durumu
+                    </div>
+                    <div id="status-text" class="tele-value dim">Hazir</div>
+                </div>
+                <div class="tele-item">
+                    <div class="tele-label">BlueStacks</div>
+                    <div id="conn-val" class="tele-value dim">--</div>
+                </div>
+            </div>
+
+            <div class="progress-section">
+                <div class="progress-header">
+                    <div id="progress-text" class="progress-count">0 <span>/ 0</span></div>
+                    <div id="progress-pct" class="progress-pct">%0</div>
+                </div>
+                <div class="progress-track">
+                    <div id="progress-fill" class="progress-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ayarlar -->
+        <div class="card">
+            <div class="card-label">Ayarlar</div>
+            <div class="settings-grid">
+                <div class="setting-item">
+                    <span class="setting-label">Takip Kotasi</span>
+                    <div class="quota-row">
+                        <input type="range" id="quota" class="quota-slider"
+                               min="5" max="1000" step="5" value="50"
+                               oninput="document.getElementById('quota-val').textContent=this.value">
+                        <span id="quota-val" class="quota-val">50</span>
+                    </div>
+                </div>
+                <div class="setting-item">
+                    <span class="setting-label">Min Bekleme (sn)</span>
+                    <input type="number" id="min-delay" class="setting-input" value="3" min="1" max="30" step="0.5">
+                </div>
+                <div class="setting-item">
+                    <span class="setting-label">Max Bekleme (sn)</span>
+                    <input type="number" id="max-delay" class="setting-input" value="8" min="2" max="60" step="0.5">
+                </div>
+                <div class="setting-item">
+                    <span class="setting-label">Scroll Bekleme (sn)</span>
+                    <input type="number" id="scroll-delay" class="setting-input" value="2" min="1" max="10" step="0.5">
+                </div>
+            </div>
+        </div>
+
+        <!-- Butonlar -->
+        <div class="actions">
+            <button id="btn-start" class="btn btn-start" onclick="startBot()">Baslat</button>
+            <button id="btn-stop" class="btn btn-stop" onclick="stopBot()" disabled>Durdur</button>
+            <button id="btn-test" class="btn btn-test" onclick="testBot()">Test Et</button>
+        </div>
+
+        <!-- Log -->
+        <div class="card">
+            <div class="log-header">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <div class="log-dots">
+                        <div class="log-dot r"></div>
+                        <div class="log-dot y"></div>
+                        <div class="log-dot g"></div>
+                    </div>
+                    <div class="card-label" style="margin:0">Kayit Defteri</div>
+                </div>
+                <button class="clear-btn" onclick="clearLog()">Temizle</button>
+            </div>
+            <div id="log-box" class="log-box"></div>
+        </div>
+
+        <div class="footer">
+            Durdurmak icin <kbd>ESC</kbd> veya <kbd>Durdur</kbd> butonuna bas
+        </div>
+    </div>
+
+    <script>
+        const API = '';
+        let logIndex = 0;
+        let polling = null;
+
+        window.addEventListener('load', () => {
+            loadSettings();
+            checkConnection();
+            startPolling();
+        });
+
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') stopBot();
+        });
+
+        async function checkConnection() {
+            try {
+                const r = await fetch(API + '/api/check');
+                const d = await r.json();
+                const dot = document.getElementById('conn-dot');
+                const txt = document.getElementById('conn-text');
+                const val = document.getElementById('conn-val');
+                if (d.connected) {
+                    dot.className = 'indicator green';
+                    txt.textContent = 'Bagli';
+                    txt.style.color = 'var(--accent)';
+                    val.textContent = d.window;
+                    val.className = 'tele-value green';
+                } else {
+                    dot.className = 'indicator red';
+                    txt.textContent = 'Bagli degil';
+                    txt.style.color = 'var(--red)';
+                    val.textContent = 'Yok';
+                    val.className = 'tele-value red';
+                }
+            } catch(e) {}
+        }
+
+        async function loadSettings() {
+            try {
+                const r = await fetch(API + '/api/settings');
+                const s = await r.json();
+                document.getElementById('quota').value = s.quota || 50;
+                document.getElementById('quota-val').textContent = s.quota || 50;
+                document.getElementById('min-delay').value = s.min_delay || 3;
+                document.getElementById('max-delay').value = s.max_delay || 8;
+                document.getElementById('scroll-delay').value = s.scroll_delay || 2;
+            } catch(e) {}
+        }
+
+        function getSettings() {
+            return {
+                quota: parseInt(document.getElementById('quota').value),
+                min_delay: parseFloat(document.getElementById('min-delay').value),
+                max_delay: parseFloat(document.getElementById('max-delay').value),
+                scroll_delay: parseFloat(document.getElementById('scroll-delay').value),
+            };
+        }
+
+        async function startBot() {
+            const s = getSettings();
+            await fetch(API + '/api/settings', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(s)
+            });
+            logIndex = 0;
+            document.getElementById('log-box').innerHTML = '';
+            await fetch(API + '/api/start', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({quota: s.quota})
+            });
+            setRunning(true);
+        }
+
+        async function stopBot() {
+            await fetch(API + '/api/stop', {method: 'POST'});
+            setStatus('Durduruluyor...', 'orange');
+        }
+
+        async function testBot() {
+            logIndex = 0;
+            document.getElementById('log-box').innerHTML = '';
+            await fetch(API + '/api/test', {method: 'POST'});
+            setRunning(true, true);
+        }
+
+        function startPolling() {
+            polling = setInterval(async () => {
+                try {
+                    const sr = await fetch(API + '/api/status');
+                    const st = await sr.json();
+
+                    const pct = st.quota > 0 ? (st.followed / st.quota * 100) : 0;
+                    const fill = document.getElementById('progress-fill');
+                    fill.style.width = pct + '%';
+                    fill.className = 'progress-fill' + (st.status === 'running' ? ' active' : '');
+
+                    document.getElementById('progress-text').innerHTML =
+                        st.followed + ' <span>/ ' + st.quota + '</span>';
+                    document.getElementById('progress-pct').textContent =
+                        '%' + Math.round(pct);
+
+                    if (st.status === 'running') {
+                        setStatus('Calisiyor', 'green');
+                        setBtns(true);
+                    } else if (st.status === 'testing') {
+                        setStatus('Test', 'blue');
+                        setBtns(true);
+                    } else if (st.status === 'stopping') {
+                        setStatus('Duruyor', 'orange');
+                    } else {
+                        setStatus('Hazir', 'dim');
+                        setBtns(false);
+                    }
+
+                    const lr = await fetch(API + '/api/logs?since=' + logIndex);
+                    const ld = await lr.json();
+                    if (ld.logs.length > 0) {
+                        const box = document.getElementById('log-box');
+                        ld.logs.forEach(line => {
+                            const div = document.createElement('div');
+                            div.className = 'log-line';
+                            if (line.includes('Takip edildi')) div.className += ' success';
+                            else if (line.includes('HATA')) div.className += ' error';
+                            else if (line.includes('BILGI') || line.includes('Test') || line.includes('baslatildi')) div.className += ' info';
+                            div.textContent = line;
+                            box.appendChild(div);
+                        });
+                        logIndex += ld.logs.length;
+                        box.scrollTop = box.scrollHeight;
+                    }
+                } catch(e) {}
+            }, 500);
+        }
+
+        function setRunning(running, testing) {
+            setBtns(running);
+            if (running) {
+                setStatus(testing ? 'Test' : 'Calisiyor', testing ? 'blue' : 'green');
+            }
+        }
+
+        function setBtns(running) {
+            document.getElementById('btn-start').disabled = running;
+            document.getElementById('btn-stop').disabled = !running;
+            document.getElementById('btn-test').disabled = running;
+        }
+
+        function setStatus(text, color) {
+            const dot = document.getElementById('status-dot');
+            const txt = document.getElementById('status-text');
+            txt.textContent = text;
+            txt.className = 'tele-value ' + color;
+            dot.className = 'indicator ' + color;
+            if (color === 'green') dot.classList.add('pulsing');
+        }
+
+        function clearLog() {
+            document.getElementById('log-box').innerHTML = '';
+        }
+    </script>
+</body>
+</html>
